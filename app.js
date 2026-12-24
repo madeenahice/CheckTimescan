@@ -379,7 +379,7 @@
       const rosterFiles = Array.from(elements.rosterFile.files);
       const ids = spreadsheetIds(elements.links.value, "ตารางเวร");
       const scanIds = spreadsheetIds(elements.scanLinks.value, "Time Scan");
-      if (!rosterFiles.length && !ids.length) throw new Error("กรุณาเลือกไฟล์ตารางเวรหรือวางลิงก์ Google Sheets");
+      if (!rosterFiles.length && !ids.length) throw new Error("ยังไม่มีตารางเวร กรุณาวางลิงก์ในช่องลิงก์ตารางเวร Google Sheets หรือเลือกไฟล์ตารางเวร");
       const scan = elements.scanFile.files[0];
       if (!scan && !scanIds.length) throw new Error("กรุณาเลือกไฟล์ Time Scan หรือวางลิงก์ Google Sheets");
       const month = Number(elements.month.value);
@@ -451,8 +451,19 @@
   }
 
   function initialize() {
+    const sourceStatus = document.getElementById("source-status");
+    function showSources() {
+      const describe = (input, file) => {
+        const count = input.value.split(/\r?\n/).filter(line => line.trim()).length;
+        return [count && `${count} ลิงก์`, file.files.length && `${file.files.length} ไฟล์`].filter(Boolean).join(" + ") || "ยังไม่ได้ระบุ";
+      };
+      sourceStatus.textContent = `ใช้ลิงก์แทนไฟล์ได้ · ตารางเวร ${describe(elements.links, elements.rosterFile)} · Time Scan ${describe(elements.scanLinks, elements.scanFile)}`;
+    }
     bindLinkStorage(elements.links, elements.remember, "timescan.rosterLinks");
     bindLinkStorage(elements.scanLinks, elements.rememberScans, "timescan.scanLinks");
+    [elements.links, elements.scanLinks].forEach(input => input.addEventListener("input", showSources));
+    [elements.rosterFile, elements.scanFile].forEach(input => input.addEventListener("change", showSources));
+    showSources();
     elements.client.addEventListener("input", () => {
       if (!elements.client.value.trim() || document.getElementById("google-identity")) return;
       const script = document.createElement("script");
