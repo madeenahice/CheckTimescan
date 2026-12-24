@@ -396,9 +396,6 @@
           ...(scan ? [readSpreadsheet(scan, "ไฟล์ Time Scan")] : []),
           ...scanIds.map(async (id, index) => {
             const book = await googleWorkbook(id, index, token, "Time Scan");
-            if (!book.sheets.some(sheet => Attendance.scanHeaderIndex(sheet.rows) >= 0)) {
-              throw new Error(`${book.name} ไม่พบชีตที่มี DMY, STATUS และ SAP ID`);
-            }
             return book.sheets.map(sheet => ({ ...sheet, name: book.name + " / " + sheet.name }));
           })
         ])
@@ -409,6 +406,13 @@
       }
       const roster = Attendance.parseRosterFiles(rosterData, month, year);
       const scanData = Attendance.parseScanSheets(scanGroups.flat());
+      const imported = new Set(scanData.sheetNames);
+      scanIds.forEach((id, index) => {
+        const group = scanGroups[index + (scan ? 1 : 0)];
+        if (!group.some(sheet => imported.has(sheet.name))) {
+          throw new Error(`Time Scan Google Sheets #${index + 1} ไม่พบรายการสแกนที่มี DMY, STATUS และ SAP ID`);
+        }
+      });
       state.employees = roster.employees;
       state.scans = scanData.scans;
       state.month = month;
