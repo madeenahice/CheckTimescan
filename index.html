@@ -27,6 +27,24 @@
     <section class="card app-card mb-4" aria-labelledby="import-heading">
       <div class="card-body p-4">
         <h2 id="import-heading" class="h5 mb-3">1. นำเข้าไฟล์</h2>
+        <div class="mb-3">
+          <label for="roster-links" class="form-label">ลิงก์ตารางเวร Google Sheets</label>
+          <textarea class="form-control" id="roster-links" rows="2" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/.../edit"></textarea>
+          <div class="form-text">วางหนึ่งลิงก์ต่อบรรทัด ใช้แทนหรือร่วมกับไฟล์ได้ ระบบอ่านทุกแท็บที่ตรงเดือนและปีเมื่อกดประมวลผล</div>
+          <label class="mt-2"><input type="checkbox" id="remember-links"> จำลิงก์ตารางเวรในเครื่องส่วนตัว</label>
+          <div class="mt-3">
+            <label for="scan-links" class="form-label">ลิงก์ Time Scan จาก Google Sheets</label>
+            <textarea class="form-control" id="scan-links" rows="2" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/d/.../edit"></textarea>
+            <div class="form-text">หนึ่งลิงก์ต่อบรรทัด ใช้แทนหรือร่วมกับไฟล์ Time Scan ได้ ระบบรวมทุกแท็บที่มี DMY, STATUS และ SAP ID และตัดรายการซ้ำ</div>
+            <label class="mt-2"><input type="checkbox" id="remember-scans"> จำลิงก์ Time Scan ในเครื่องส่วนตัว</label>
+          </div>
+          <details class="mt-2">
+            <summary>ลงชื่อเข้าใช้ Google สำหรับตารางเวรและ Time Scan ที่จำกัดสิทธิ์</summary>
+            <label for="google-client" class="form-label mt-2">Google OAuth Client ID ขององค์กร</label>
+            <input class="form-control" id="google-client" placeholder="…apps.googleusercontent.com">
+            <div class="form-text">กรอกเพื่อเข้าสู่ระบบเมื่อประมวลผล หากเว้นว่างจะอ่านได้เฉพาะชีตที่ดาวน์โหลดได้โดยไม่เข้าสู่ระบบ โปรดรักษาสิทธิ์เดิมของตารางเวรพนักงาน</div>
+          </details>
+        </div>
         <div class="row g-3">
           <div class="col-md-6">
             <label for="roster-file" class="form-label">ไฟล์ตารางเวร</label>

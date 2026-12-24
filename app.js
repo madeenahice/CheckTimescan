@@ -16,6 +16,11 @@
   const state = { employees: [], scans: [], results: [], selectedStatus: "all", month: null, year: null, leaveSelections: new Map() };
 
   const elements = {
+    links: document.getElementById("roster-links"),
+    scanLinks: document.getElementById("scan-links"),
+    rememberScans: document.getElementById("remember-scans"),
+    remember: document.getElementById("remember-links"),
+    client: document.getElementById("google-client"),
     rosterFile: document.getElementById("roster-file"),
     scanFile: document.getElementById("scan-file"),
     month: document.getElementById("month"),
@@ -289,24 +294,121 @@
     XLSX.writeFile(workbook, "attendance-report.xlsx");
   }
 
+  function bindLinkStorage(input, remember, storageKey) {
+    try {
+      input.value = localStorage.getItem(storageKey) || "";
+      remember.checked = Boolean(input.value);
+    } catch { /* Storage is optional. */ }
+    function saveLinks() {
+      try {
+        if (remember.checked) localStorage.setItem(storageKey, input.value);
+        else localStorage.removeItem(storageKey);
+      } catch {
+        setMessage("เบราว์เซอร์ไม่อนุญาตให้บันทึกหรือลบลิงก์", "warning");
+      }
+    }
+    remember.addEventListener("change", saveLinks);
+    input.addEventListener("input", () => {
+      if (remember.checked) saveLinks();
+    });
+  }
+
+  function spreadsheetIds(value, label) {
+    const ids = new Set();
+    value.split(/\r?\n/).forEach((line, i) => {
+      if (!line.trim()) return;
+      const match = line.trim().match(/^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]+)(?:[/?#]|$)/);
+      if (!match || match[1] === "e") throw new Error(`ลิงก์${label} บรรทัดที่ ${i + 1} ไม่ถูกต้อง กรุณาคัดลอก URL จากหน้า Google Sheets`);
+      ids.add(match[1]);
+    });
+    return [...ids];
+  }
+
+  function signIn(client) {
+    return new Promise((resolve, reject) => {
+      const fail = () => reject(new Error("เข้าสู่ระบบ Google ไม่สำเร็จ ตรวจสอบ Client ID และอนุญาตหน้าต่างป๊อปอัป"));
+      if (!window.google?.accounts?.oauth2) return fail();
+      google.accounts.oauth2.initTokenClient({
+        client_id: client,
+        scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
+        include_granted_scopes: false,
+        callback: result => result.access_token ? resolve(result.access_token) : fail(),
+        error_callback: fail
+      }).requestAccessToken();
+    });
+  }
+
+  async function googleWorkbook(id, index, token, label) {
+    const name = `${label} Google Sheets #${index + 1}`;
+    const options = { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" };
+    async function request(url) {
+      const response = await fetch(url, { ...options, signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw new Error(String(response.status));
+      return response;
+    }
+    try {
+      if (token) {
+        options.headers = { Authorization: "Bearer " + token };
+        const base = "https://sheets.googleapis.com/v4/spreadsheets/" + id;
+        const meta = await (await request(base + "?fields=sheets(properties(title,sheetType))")).json();
+        const titles = meta.sheets.filter(s => s.properties.sheetType === "GRID").map(s => s.properties.title);
+        const sheets = [];
+        for (let i = 0; i < titles.length; i += 10) {
+          const batch = titles.slice(i, i + 10);
+          const query = batch.map(title => "ranges=" + encodeURIComponent("'" + title.replaceAll("'", "''") + "'")).join("&");
+          const data = await (await request(base + "/values:batchGet?valueRenderOption=UNFORMATTED_VALUE&" + query)).json();
+          batch.forEach((title, j) => sheets.push({ name: title, rows: data.valueRanges[j].values || [] }));
+        }
+        return { name, sheets };
+      }
+      const response = await request(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`);
+      const blob = await response.blob();
+      if (await blob.slice(0, 2).text() !== "PK") throw new Error();
+      return { name, sheets: await readSpreadsheet(new File([blob], name + ".xlsx"), name) };
+    } catch (error) {
+      const status = /^\d{3}$/.test(error.message) ? " (HTTP " + error.message + ")" : "";
+      const hint = token ? "ตรวจสอบสิทธิ์บัญชีและการเปิดใช้ Google Sheets API" : "ลองเข้าสู่ระบบด้วย Client ID ขององค์กร หรืออัปโหลดไฟล์ Excel";
+      throw new Error(`อ่าน ${name} ไม่สำเร็จ${status} ตรวจสอบลิงก์และเครือข่าย ${hint}`);
+    }
+  }
+
   async function processFiles() {
     elements.process.disabled = true;
     elements.resultsSection.classList.add("d-none");
     try {
       const rosterFiles = Array.from(elements.rosterFile.files);
-      if (!rosterFiles.length) throw new Error("กรุณาเลือกไฟล์ตารางเวร");
-      const [rosterData, scanSheets] = await Promise.all([
-        Promise.all(rosterFiles.map(async (file) => ({ name: file.name, sheets: await readSpreadsheet(file, `ไฟล์ตารางเวร ${file.name}`) }))),
-        readSpreadsheet(elements.scanFile.files[0], "ไฟล์ Time Scan")
-      ]);
+      const ids = spreadsheetIds(elements.links.value, "ตารางเวร");
+      const scanIds = spreadsheetIds(elements.scanLinks.value, "Time Scan");
+      if (!rosterFiles.length && !ids.length) throw new Error("กรุณาเลือกไฟล์ตารางเวรหรือวางลิงก์ Google Sheets");
+      const scan = elements.scanFile.files[0];
+      if (!scan && !scanIds.length) throw new Error("กรุณาเลือกไฟล์ Time Scan หรือวางลิงก์ Google Sheets");
       const month = Number(elements.month.value);
       const inputYear = Number(elements.year.value);
+      const client = elements.client.value.trim();
+      setMessage("กำลังอ่านข้อมูล…", "info");
+      const token = (ids.length || scanIds.length) && client ? await signIn(client) : null;
+      const [rosterData, scanGroups] = await Promise.all([
+        Promise.all([
+          ...rosterFiles.map(async (file) => ({ name: file.name, sheets: await readSpreadsheet(file, `ไฟล์ตารางเวร ${file.name}`) })),
+          ...ids.map((id, index) => googleWorkbook(id, index, token, "ตารางเวร"))
+        ]),
+        Promise.all([
+          ...(scan ? [readSpreadsheet(scan, "ไฟล์ Time Scan")] : []),
+          ...scanIds.map(async (id, index) => {
+            const book = await googleWorkbook(id, index, token, "Time Scan");
+            if (!book.sheets.some(sheet => Attendance.scanHeaderIndex(sheet.rows) >= 0)) {
+              throw new Error(`${book.name} ไม่พบชีตที่มี DMY, STATUS และ SAP ID`);
+            }
+            return book.sheets.map(sheet => ({ ...sheet, name: book.name + " / " + sheet.name }));
+          })
+        ])
+      ]);
       const year = inputYear >= 2400 ? inputYear - 543 : inputYear;
       if (!Number.isInteger(month) || month < 0 || month > 11 || !Number.isInteger(year) || year < 1900 || year > 2457) {
         throw new Error("กรุณาระบุเดือนและปีให้ถูกต้อง");
       }
       const roster = Attendance.parseRosterFiles(rosterData, month, year);
-      const scanData = Attendance.parseScanSheets(scanSheets);
+      const scanData = Attendance.parseScanSheets(scanGroups.flat());
       state.employees = roster.employees;
       state.scans = scanData.scans;
       state.month = month;
@@ -349,6 +451,16 @@
   }
 
   function initialize() {
+    bindLinkStorage(elements.links, elements.remember, "timescan.rosterLinks");
+    bindLinkStorage(elements.scanLinks, elements.rememberScans, "timescan.scanLinks");
+    elements.client.addEventListener("input", () => {
+      if (!elements.client.value.trim() || document.getElementById("google-identity")) return;
+      const script = document.createElement("script");
+      script.id = "google-identity";
+      script.src = "https://accounts.google.com/gsi/client";
+      script.onerror = () => script.remove();
+      document.head.append(script);
+    });
     MONTHS.forEach((name, index) => elements.month.add(new Option(name, String(index))));
     const now = new Date();
     elements.month.value = String(now.getMonth());
