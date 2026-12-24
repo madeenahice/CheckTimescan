@@ -32,7 +32,8 @@ test("Google Sheets validates links, deduplicates tabs and handles private acces
   }
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "app.js"), "utf8"), {
     document: { getElementById: id => elements[id] ||= element(), createElement: element, createDocumentFragment: element },
-    google, window: { google }, Attendance, AbortSignal, FileReader, Option: function () {},
+    google, window: { google }, Attendance: { ...Attendance, scanHeaderIndex: undefined },
+    AbortSignal, FileReader, Option: function () {},
     File: class { constructor(parts, name) {
       this.name = name;
       if (name.startsWith("Time Scan")) this.content = scanRows;
@@ -85,7 +86,11 @@ test("Google Sheets validates links, deduplicates tabs and handles private acces
   assert.match(elements.message.textContent, /1 ชีต รวม 1 รายการ/);
   scans.value = base + "abc/edit";
   await run();
+  assert.match(elements.message.textContent, /พบตารางเวรในช่อง Time Scan/);
   assert.match(elements.message.textContent, /Time Scan.*DMY/);
+  scans.value = base + "scan/edit\n" + base + "abc/edit";
+  await run();
+  assert.match(elements.message.textContent, /Time Scan Google Sheets #2.*DMY/);
   scans.value = "bad";
   await run();
   assert.match(elements.message.textContent, /Time Scan บรรทัดที่ 1/);

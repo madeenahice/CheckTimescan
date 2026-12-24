@@ -445,7 +445,7 @@
       const bounds = state.scans.reduce((range, scan) => [Math.min(range[0], scan.date.getTime()), Math.max(range[1], scan.date.getTime())], [Infinity, -Infinity]);
       const firstScan = new Date(bounds[0]);
       const lastScan = new Date(bounds[1]);
-      const coverage = periodScans.length ? "" : " ไม่พบรายการสแกนในเดือนที่เลือก";
+      const coverage = periodScans.length ? "" : ` อ่าน Time Scan ได้ แต่ไม่มีรายการในเดือน${MONTHS[state.month]} ${state.year + 543} กรุณาตรวจเดือนและปีที่เลือก`;
       const unknownCodes = [...new Set(state.results.flatMap((row) => row.unknownCodes || []))];
       const codeWarning = unknownCodes.length ? ` รหัสที่ต้องตรวจสอบเวลาเวร: ${unknownCodes.join(", ")}${unknownCodes.includes("V0.5") ? " (เลือกลาเช้าหรือลาบ่ายที่แถวผลตรวจสอบ)" : ""}` : "";
       setMessage(

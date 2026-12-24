@@ -368,7 +368,16 @@
         if (!seen.has(key)) { seen.add(key); scans.push(scan); }
       });
     });
-    if (!scans.length) throw new Error("ไม่พบรายการสแกนในไฟล์ Time Scan (ต้องมี DMY, STATUS และ SAP ID)");
+    if (!scans.length) {
+      if (sheets.some(sheet => scanHeaderIndex(sheet.rows) >= 0)) {
+        throw new Error("พบหัวตาราง Time Scan แต่ไม่พบรายการสแกน กรุณาเลือกชีตที่มีข้อมูลเข้าและออก");
+      }
+      const roster = sheets.find(sheet => rosterLayout(sheet.rows));
+      if (roster) {
+        throw new Error(`พบตารางเวรในช่อง Time Scan (ชีต ${roster.name}) กรุณาใส่ตารางเวรในช่องแรก และเลือกข้อมูลสแกนที่มี DMY, STATUS และ SAP ID ในช่อง Time Scan`);
+      }
+      throw new Error("ไม่พบรายการสแกนในไฟล์ Time Scan (ต้องมี DMY, STATUS และ SAP ID)");
+    }
     return { scans, sheetNames };
   }
 
@@ -481,6 +490,14 @@
         segment.late = Boolean(segment.checkIn && segment.checkIn.date > segment.start);
       });
 
+      // Reserve on-time punches and next-day night entries before matching late arrivals.
+      segments.forEach(({ segment }) => {
+        if (segment.checkIn || !["บ", "บI"].includes(segment.label.toUpperCase())) return;
+        segment.checkIn = pickPunch(employeeScans, usedIns, "IN", segment.start,
+          new Date(segment.end.getTime() - 1), segment.start, null);
+        segment.late = Boolean(segment.checkIn);
+      });
+
       const usedOuts = new Set();
       segments.forEach(({ segment }) => {
         const earliest = segment.outWindow ? segment.outWindow[0] : new Date(segment.end.getTime() - 4 * 60 * 60 * 1000);
@@ -512,5 +529,5 @@
     return { rows, byEmployee, labels: STATUS_LABELS };
   }
 
-  return { parseRoster, parseRosterSheets, parseRosterFiles, parseScans, parseScanSheets, parseDateTime, evaluateAttendance, STATUS_LABELS };
+  return { parseRoster, parseRosterSheets, parseRosterFiles, parseScans, parseScanSheets, scanHeaderIndex, parseDateTime, evaluateAttendance, STATUS_LABELS };
 });
